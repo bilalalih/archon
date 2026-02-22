@@ -2,80 +2,108 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <random>
 #include "linalg/vec.h"
 #include "linalg/mat.h"
-#include "model/model.h"
-#include "plan.h"
+#include "model/score_model.h"
+#include "model/trainer.h"
 #include "understanding.h"
+#include "plan_generators.h"
 
-// Snapshot-based community
 struct Community {
-  // Published snapshot of model state
-  std::shared_ptr<ModelState> published_state;
+  std::shared_ptr<ScoreModelState> published_state;
 
-  void publish_snapshot(const std::shared_ptr<ModelState>& snap) {
+  void publish_snapshot(const std::shared_ptr<ScoreModelState>& snap) {
     published_state = snap;
   }
 };
 
 struct Agent {
-  // Knowledge
-  std::string current_knowledge;
+  // knowledge
   std::string past_knowledge;
+  std::string current_knowledge;
   std::string future_knowledge;
 
-  // Scalars
-  double bias = 1.0;
-  double perception_focus = 0.70;
-  double perception = 0.30;
-  bool life = true;
+  // state
+  Vec state;
+  Vec goal;
+  Vec awareness;
 
-  // State
-  Vec state;        // higher-dimensional
-  Vec goal;         // optional target
-  Vec awareness;    // direction vector (should be normalized)
-
-  // Understanding = plan history
+  // memory
   Understanding understanding;
 
-  // Model = basis + shareable state (community snapshot)
-  Model model;
+  // model
+  ScoreModel model;
 
-  // Community pointer (optional)
+  // community (optional)
   std::shared_ptr<Community> community;
 
-  // Episode buffer for learning
-  std::vector<double> xs; // scalar projections
-  std::vector<Vec> ys;    // next_state targets
+  // selection/training parameters
+  size_t history_window = 64;
+  size_t gen_random = 8;
+  double gen_eps = 0.05;
 
-  // configuration
-  size_t plan_window = 64;      // choose from last K plans
+  double lr = 1e-2;
+
+  // snapshot schedule
   size_t snapshot_pull_every = 32;
+  size_t snapshot_publish_every = 64; // if this agent is the publisher
   size_t steps = 0;
 
-  Agent(Vec init_state, Vec init_goal, Vec awareness_dir, Model m)
+  // rng
+  std::mt19937 rng;
+
+  Agent(Vec init_state,
+        Vec init_goal,
+        Vec awareness_dir,
+        ScoreModel m,
+        uint32_t seed = 12345)
     : state(std::move(init_state))
     , goal(std::move(init_goal))
     , awareness(std::move(awareness_dir))
     , model(std::move(m))
+    , rng(seed)
   {
     awareness = awareness.normalized();
   }
 
-  double gen_perception() const { return perception_focus * perception; }
-
-  // project high-d state to scalar for basis input
-  double project_state_scalar() const {
-    // dot(state, awareness) (requires same dim)
-    return state.dot(awareness);
+  KnowledgeTriple K() const {
+    KnowledgeTriple k;
+    k.past = &past_knowledge;
+    k.current = &current_knowledge;
+    k.future = &future_knowledge;
+    return k;
   }
 
-  // choose a plan from understanding (history) using goal distance score
-  Mat choose_plan() const;
+  // Reward: progress toward goal (positive is good)
+  double reward(const Vec& prev, const Vec& next) const {
+    const double d0 = (prev - goal).norm();
+    const double d1 = (next - goal).norm();
+    return (d0 - d1); // improvement
+  }
 
-  // apply plan, append to history, collect episode, optionally pull community snapshot
+  void pull_snapshot_if_needed() {
+    if (!community) return;
+    if (steps % snapshot_pull_every != 0) return;
+    if (!community->published_state) return;
+    model.state = community->published_state;
+  }
+
+  void publish_snapshot_if_needed() {
+    if (!community) return;
+    if (steps % snapshot_publish_every != 0) return;
+    if (!model.state) return;
+    // publish a copy (snapshot)
+    auto snap = std::make_shared<ScoreModelState>(*model.state);
+    community->publish_snapshot(snap);
+  }
+
+  // Build candidates (history + generators)
+  std::vector<Mat> candidates() const;
+
+  // Choose best plan by score
+  Mat select_plan(const std::vector<Mat>& cands) const;
+
+  // Execute one step: select plan, apply, learn score for chosen plan
   bool act();
-
-  // Pull community snapshot (snapshot-based sharing)
-  void pull_snapshot_if_needed();
 };

@@ -1,11 +1,13 @@
 #pragma once
-#include <vector>
-#include "model_state.h"
-#include "basis/basis.h"
+#include "score_model_state.h"
+#include "basis/feature_basis.h"
 #include "linalg/vec.h"
+#include "linalg/mat.h"
 
-void sgd_epoch(ModelState& S,
-               const Basis& basis,
-               const std::vector<double>& xs,
-               const std::vector<Vec>& ys,
-               double lr);
+void sgd_score_step(ScoreModelState& W,
+                    const FeatureBasis& basis,
+                    const Vec& s,
+                    const Mat& P,
+                    const KnowledgeTriple& K,
+                    double target_reward,
+                    double lr);

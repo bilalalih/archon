@@ -2,75 +2,84 @@
 #include <limits>
 #include <cassert>
 
-static double neg_sq_dist(const Vec& a, const Vec& b) {
-  Vec d = a - b;
-  return -d.norm2();
+std::vector<Mat> Agent::candidates() const {
+  std::vector<Mat> out;
+
+  // history candidates
+  const auto hist = understanding.last_k(history_window);
+  out.reserve(hist.size() + 1 + gen_random + 4);
+
+  for (const Mat* P : hist) out.push_back(*P);
+
+  // generated candidates (new plans)
+  // (note: generation needs rng; we generate in act() to keep const correctness)
+  return out;
 }
 
-Mat Agent::choose_plan() const {
-  // If no history, fall back to identity of correct dimension
-  if (understanding.plan_history.empty()) {
-    return Mat::identity(state.size());
-  }
+Mat Agent::select_plan(const std::vector<Mat>& cands) const {
+  assert(model.basis && model.state);
 
-  // Candidate plans: last K
-  const auto candidates = understanding.last_k(plan_window);
+  double best = -std::numeric_limits<double>::infinity();
+  size_t best_i = 0;
 
-  double best_score = -std::numeric_limits<double>::infinity();
-  const Mat* best = candidates.front();
+  const KnowledgeTriple k = K();
 
-  for (const Mat* P : candidates) {
-    // dimension checks
-    if (P->rows != state.size() || P->cols != state.size()) continue;
+  for (size_t i = 0; i < cands.size(); ++i) {
+    const Mat& P = cands[i];
+    if (P.rows != state.size() || P.cols != state.size()) continue;
 
-    Vec next = (*P) * state;
-
-    // score: closer to goal is better
-    double score = neg_sq_dist(next, goal);
-
-    // bias can scale the score (simple use)
-    score *= bias;
-
-    if (score > best_score) {
-      best_score = score;
-      best = P;
+    const double s = model.score(state, P, k);
+    if (s > best) {
+      best = s;
+      best_i = i;
     }
   }
 
-  return *best;
-}
-
-void Agent::pull_snapshot_if_needed() {
-  if (!community) return;
-  if (steps % snapshot_pull_every != 0) return;
-  if (!community->published_state) return;
-
-  // Snapshot pull: replace local state with published snapshot
-  model.state = community->published_state;
+  return cands[best_i];
 }
 
 bool Agent::act() {
-  if (!life) return false;
-
   pull_snapshot_if_needed();
 
-  // Choose a plan from understanding history
-  Mat P = choose_plan();
+  // Build candidates: history + freshly generated
+  std::vector<Mat> cands;
 
-  // Apply: next = P * state
-  Vec next = P * state;
+  // history
+  {
+    const auto hist = understanding.last_k(history_window);
+    cands.reserve(hist.size() + 1 + gen_random + 4);
+    for (const Mat* P : hist) cands.push_back(*P);
+  }
 
-  // Append plan to history (each action appends a Mat plan)
-  understanding.append(P);
+  // generators
+  {
+    auto gen = PlanGenerators::generate(state.size(), rng, gen_random, gen_eps);
+    for (auto& P : gen) cands.push_back(std::move(P));
+  }
 
-  // Record episode for learning: x_scalar from state, y is next_state
-  const double x_scalar = project_state_scalar();
-  xs.push_back(x_scalar);
-  ys.push_back(next);
+  // if empty (shouldn't happen), add identity
+  if (cands.empty()) cands.push_back(Mat::identity(state.size()));
 
-  // Commit new state
+  // Select best by learned score
+  Mat Pstar = select_plan(cands);
+
+  // Execute
+  Vec prev = state;
+  Vec next = Pstar * state;
+
+  // Append chosen plan to understanding
+  understanding.append(Pstar);
+
+  // Compute reward and update scorer on chosen (state, plan)
+  const double r = reward(prev, next);
+
+  // learning step
+  sgd_score_step(*model.state, *model.basis, prev, Pstar, K(), r, lr);
+
+  // Update state
   state = next;
 
   ++steps;
+  publish_snapshot_if_needed();
   return true;
 }
