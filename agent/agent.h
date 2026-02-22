@@ -75,11 +75,18 @@ struct Agent {
     return k;
   }
 
-  // Reward: progress toward goal (positive is good)
   double reward(const Vec& prev, const Vec& next) const {
-    const double d0 = (prev - goal).norm();
-    const double d1 = (next - goal).norm();
-    return (d0 - d1); // improvement
+    Vec n = next.normalized();
+    Vec g = goal.normalized();
+
+    const double align = n.dot(g); // [-1,1]
+
+    // penalize norm growth relative to previous step
+    const double growth = (next.norm() / (prev.norm() + 1e-12));
+    const double growth_penalty = (growth - 1.0) * (growth - 1.0);
+
+    const double lambda = 2.0; // start here
+    return align - lambda * growth_penalty;
   }
 
   void pull_snapshot_if_needed() {

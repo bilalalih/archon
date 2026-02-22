@@ -44,17 +44,32 @@ bool Agent::act() {
   // Build candidates: history + freshly generated
   std::vector<Mat> cands;
 
-  // history
+// history (FILTERED)
   {
     const auto hist = understanding.last_k(history_window);
     cands.reserve(hist.size() + 1 + gen_random + 4);
-    for (const Mat* P : hist) cands.push_back(*P);
+
+    for (const Mat* P : hist) {
+      Vec candidate = (*P) * state;
+      const double growth = candidate.norm() / (state.norm() + 1e-12);
+      if (growth < 1.02) {
+        cands.push_back(*P);
+      }
+    }
   }
 
   // generators
   {
     auto gen = PlanGenerators::generate(state.size(), rng, gen_random, gen_eps);
-    for (auto& P : gen) cands.push_back(std::move(P));
+    for (auto& P : gen) {
+      Vec candidate = P * state;
+      const double growth = candidate.norm() / (state.norm() + 1e-12);
+
+      // keep only "safe" plans
+      if (growth < 1.02) { // allow up to +2%
+        cands.push_back(std::move(P));
+      }
+    }
   }
 
   // if empty (shouldn't happen), add identity
