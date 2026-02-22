@@ -1,8 +1,8 @@
 #pragma once
 #include <memory>
 #include <vector>
-#include "archon/linalg/vec.h"
-#include "archon/basis/basis.h"
+#include "linalg/vec.h"
+#include "basis/basis.h"
 #include "model_state.h"
 
 struct Model {

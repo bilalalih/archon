@@ -1,6 +1,6 @@
 #pragma once
 #include <string>
-#include "archon/linalg/mat.h"
+#include "linalg/mat.h"
 
 struct Plan {
   std::string name;

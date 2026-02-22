@@ -2,9 +2,9 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "archon/linalg/vec.h"
-#include "archon/linalg/mat.h"
-#include "archon/model/model.h"
+#include "linalg/vec.h"
+#include "linalg/mat.h"
+#include "model/model.h"
 #include "plan.h"
 #include "understanding.h"
 

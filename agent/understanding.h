@@ -1,6 +1,6 @@
 #pragma once
 #include <vector>
-#include "archon/linalg/mat.h"
+#include "linalg/mat.h"
 
 struct Understanding {
   // History of plans (each action appends a plan)

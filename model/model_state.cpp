@@ -1,6 +1,6 @@
 #include "model_state.h"
-#include "archon/basis/basis.h"
-#include "archon/linalg/vec.h"
+#include "basis/basis.h"
+#include "linalg/vec.h"
 #include <cassert>
 
 // One SGD epoch over episodes (x_scalar, y_vec).

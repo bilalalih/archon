@@ -1,9 +1,9 @@
 #include <iostream>
 #include <memory>
 
-#include "archon/basis/polynomial_basis.h"
-#include "archon/model/model.h"
-#include "archon/agent/agent.h"
+#include "basis/polynomial_basis.h"
+#include "model/model.h"
+#include "agent/agent.h"
 
 int main() {
   // 2D demo (but code supports N-D)
