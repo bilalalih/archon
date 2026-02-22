@@ -34,13 +34,20 @@ int main() {
   // Seed history with something (optional)
   a.understanding.append(Mat::rotation2(0.1));
 
+  bool hit_once = false;
+
   for (int i = 0; i < 200; ++i) {
     a.act();
-    if (i % 20 == 0) {
-      std::cout << "step " << i
-                << " state=" << a.state
-                << " dist=" << (a.state - a.goal).norm()
-                << "\n";
+    double dist = (a.state - a.goal).norm();
+    double cosv = a.state.normalized().dot(a.goal.normalized());
+
+    if (!hit_once && (dist < 0.05 || cosv > 0.999)) {
+      hit_once = true;
+      std::cout << "HIT step " << i
+            << " state=" << a.state
+            << " dist=" << dist
+            << " cos=" << cosv
+            << "\n";
     }
   }
 

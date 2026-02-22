@@ -76,17 +76,15 @@ struct Agent {
   }
 
   double reward(const Vec& prev, const Vec& next) const {
+    (void)prev;
     Vec n = next.normalized();
     Vec g = goal.normalized();
+    const double align = n.dot(g);          // [-1,1]
 
-    const double align = n.dot(g); // [-1,1]
+    const double d = (next - goal).norm();  // point distance
+    const double point_term = -d;           // higher is better
 
-    // penalize norm growth relative to previous step
-    const double growth = (next.norm() / (prev.norm() + 1e-12));
-    const double growth_penalty = (growth - 1.0) * (growth - 1.0);
-
-    const double lambda = 2.0; // start here
-    return align - lambda * growth_penalty;
+    return 0.7 * align + 0.3 * point_term;  // tune
   }
 
   void pull_snapshot_if_needed() {
@@ -109,7 +107,7 @@ struct Agent {
   std::vector<Mat> candidates() const;
 
   // Choose best plan by score
-  Mat select_plan(const std::vector<Mat>& cands) const;
+  Mat select_plan(const std::vector<Mat>& cands);
 
   // Execute one step: select plan, apply, learn score for chosen plan
   bool act();
